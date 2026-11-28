@@ -14,6 +14,7 @@ interface HomeScreenProps {
   onOpenBlock: (blockId: string) => void;
   onContinue: () => void;
   onStats: () => void;
+  onSettings: () => void;
 }
 
 export function HomeScreen({
@@ -23,6 +24,7 @@ export function HomeScreen({
   onOpenBlock,
   onContinue,
   onStats,
+  onSettings,
 }: HomeScreenProps) {
   const [quoteState, setQuoteState] = useState(() => randomQuote());
   const [motto, setMotto] = useState(() => randomMotto());
@@ -113,7 +115,12 @@ export function HomeScreen({
         ))}
       </div>
 
-      <BottomNav active="home" onHome={() => {}} onStats={onStats} />
+      <BottomNav
+        active="home"
+        onHome={() => {}}
+        onStats={onStats}
+        onSettings={onSettings}
+      />
     </div>
   );
 }

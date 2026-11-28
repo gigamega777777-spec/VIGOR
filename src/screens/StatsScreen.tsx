@@ -16,6 +16,7 @@ interface StatsScreenProps {
   completed: Record<string, number>;
   onHome: () => void;
   onReset: () => void;
+  onSettings: () => void;
 }
 
 type Range = 90 | 365 | 1826;
@@ -26,7 +27,12 @@ const RANGES: { value: Range; label: string }[] = [
   { value: 1826, label: '5 лет' },
 ];
 
-export function StatsScreen({ completed, onHome, onReset }: StatsScreenProps) {
+export function StatsScreen({
+  completed,
+  onHome,
+  onReset,
+  onSettings,
+}: StatsScreenProps) {
   const [range, setRange] = useState<Range>(365);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -173,7 +179,12 @@ export function StatsScreen({ completed, onHome, onReset }: StatsScreenProps) {
         )}
       </section>
 
-      <BottomNav active="stats" onHome={onHome} onStats={() => {}} />
+      <BottomNav
+        active="stats"
+        onHome={onHome}
+        onStats={() => {}}
+        onSettings={onSettings}
+      />
     </div>
   );
 }

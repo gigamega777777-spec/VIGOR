@@ -78,6 +78,7 @@ export interface ProgressApi {
   toggleTask: (taskId: string) => void;
   setManyTasks: (taskIds: string[], done: boolean) => void;
   setLastLesson: (lessonId: string | null) => void;
+  importProgress: (incoming: ProgressState) => number;
   reset: () => void;
 }
 
@@ -135,6 +136,35 @@ export function useProgress(): ProgressApi {
     [commit],
   );
 
+  const importProgress = useCallback(
+    (incoming: ProgressState) => {
+      const current = ref.current;
+      const completed = { ...current.completed };
+      let added = 0;
+      for (const [id, ts] of Object.entries(incoming.completed)) {
+        if (!isValidTaskId(id)) continue;
+        const existing = completed[id];
+        if (!existing) {
+          completed[id] = ts;
+          added += 1;
+        } else if (ts < existing) {
+          completed[id] = ts;
+        }
+      }
+      commit({
+        version: SCHEMA_VERSION,
+        completed,
+        lastLessonId: current.lastLessonId ?? incoming.lastLessonId,
+        createdAt: Math.min(
+          current.createdAt || incoming.createdAt,
+          incoming.createdAt || current.createdAt,
+        ),
+      });
+      return added;
+    },
+    [commit],
+  );
+
   const reset = useCallback(() => {
     commit(initialState());
   }, [commit]);
@@ -150,6 +180,7 @@ export function useProgress(): ProgressApi {
     toggleTask,
     setManyTasks,
     setLastLesson,
+    importProgress,
     reset,
   };
 }

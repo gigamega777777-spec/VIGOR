@@ -39,10 +39,7 @@ export function Heatmap({ days, counts }: HeatmapProps) {
   return (
     <div className="heatmap">
       <div className="heatmap__scroll">
-        <div
-          className="heatmap__grid"
-          style={{ gridTemplateColumns: `repeat(${columns.length}, 1fr)` }}
-        >
+        <div className="heatmap__grid">
           {columns.map((week, wi) => (
             <div className="heatmap__col" key={wi}>
               {week.map((day) => {
