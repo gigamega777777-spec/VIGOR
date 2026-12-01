@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ALL_LESSONS,
-  blockOfLesson,
-  findBlock,
-  firstIncompleteLesson,
+  courseBlockOfLesson,
+  courseFindBlock,
+  courseFirstIncomplete,
+  courseLessons,
   lessonDoneCount,
 } from './data/curriculum';
 import { useProgress } from './hooks/useProgress';
 import { useSettings } from './hooks/useSettings';
+import { useCourses } from './hooks/useCourses';
 import { scheduleDailyReminder } from './lib/notifications';
 import { HomeScreen } from './screens/HomeScreen';
 import { BlockScreen } from './screens/BlockScreen';
@@ -21,6 +22,9 @@ export default function App() {
   const progress = useProgress();
   const { state } = progress;
   const settingsApi = useSettings();
+  const coursesApi = useCourses();
+  const course = coursesApi.activeCourse;
+  const lessons = useMemo(() => courseLessons(course), [course]);
 
   const [stack, setStack] = useState<View[]>([{ name: 'home' }]);
   const view = stack[stack.length - 1];
@@ -87,19 +91,19 @@ export default function App() {
 
   const continueTarget = useMemo(() => {
     if (state.lastLessonId) {
-      const b = blockOfLesson(state.lastLessonId);
+      const b = courseBlockOfLesson(course, state.lastLessonId);
       const l = b?.lessons.find((x) => x.id === state.lastLessonId);
       if (b && l && lessonDoneCount(l, state.completed) < l.tasks.length) {
         return { blockId: b.id, lessonId: l.id };
       }
     }
-    const next = firstIncompleteLesson(state.completed);
+    const next = courseFirstIncomplete(course, state.completed);
     if (next) {
-      const b = blockOfLesson(next.id);
+      const b = courseBlockOfLesson(course, next.id);
       if (b) return { blockId: b.id, lessonId: next.id };
     }
     return null;
-  }, [state.lastLessonId, state.completed]);
+  }, [course, state.lastLessonId, state.completed]);
 
   const handleContinue = useCallback(() => {
     if (continueTarget) {
@@ -114,6 +118,7 @@ export default function App() {
   if (view.name === 'home') {
     content = (
       <HomeScreen
+        course={course}
         completed={state.completed}
         lastLessonId={state.lastLessonId}
         continueTarget={continueTarget}
@@ -126,6 +131,7 @@ export default function App() {
   } else if (view.name === 'stats') {
     content = (
       <StatsScreen
+        course={course}
         completed={state.completed}
         onHome={goHome}
         onReset={progress.reset}
@@ -137,13 +143,14 @@ export default function App() {
       <SettingsScreen
         progress={state}
         settingsApi={settingsApi}
+        coursesApi={coursesApi}
         onImport={progress.importProgress}
         onHome={goHome}
         onStats={goStats}
       />
     );
   } else if (view.name === 'block') {
-    const block = findBlock(view.blockId);
+    const block = courseFindBlock(course, view.blockId);
     content = block ? (
       <BlockScreen
         block={block}
@@ -153,6 +160,7 @@ export default function App() {
       />
     ) : (
       <HomeScreen
+        course={course}
         completed={state.completed}
         lastLessonId={state.lastLessonId}
         continueTarget={continueTarget}
@@ -163,17 +171,15 @@ export default function App() {
       />
     );
   } else {
-    const block = findBlock(view.blockId);
+    const block = courseFindBlock(course, view.blockId);
     const lesson = block?.lessons.find((l) => l.id === view.lessonId);
     if (block && lesson) {
-      const index = ALL_LESSONS.findIndex((l) => l.id === lesson.id);
-      const prev = index > 0 ? ALL_LESSONS[index - 1] : null;
+      const index = lessons.findIndex((l) => l.id === lesson.id);
+      const prev = index > 0 ? lessons[index - 1] : null;
       const next =
-        index >= 0 && index < ALL_LESSONS.length - 1
-          ? ALL_LESSONS[index + 1]
-          : null;
-      const prevBlock = prev ? blockOfLesson(prev.id) : undefined;
-      const nextBlock = next ? blockOfLesson(next.id) : undefined;
+        index >= 0 && index < lessons.length - 1 ? lessons[index + 1] : null;
+      const prevBlock = prev ? courseBlockOfLesson(course, prev.id) : undefined;
+      const nextBlock = next ? courseBlockOfLesson(course, next.id) : undefined;
 
       content = (
         <LessonScreen
@@ -185,14 +191,23 @@ export default function App() {
           onSetMany={progress.setManyTasks}
           onPrev={
             prev && prevBlock
-              ? () => replaceTop({ name: 'lesson', blockId: prevBlock.id, lessonId: prev.id })
+              ? () =>
+                  replaceTop({
+                    name: 'lesson',
+                    blockId: prevBlock.id,
+                    lessonId: prev.id,
+                  })
               : null
           }
           onNext={
             next && nextBlock
               ? () => {
                   progress.setLastLesson(next.id);
-                  replaceTop({ name: 'lesson', blockId: nextBlock.id, lessonId: next.id });
+                  replaceTop({
+                    name: 'lesson',
+                    blockId: nextBlock.id,
+                    lessonId: next.id,
+                  });
                 }
               : null
           }
@@ -201,6 +216,7 @@ export default function App() {
     } else {
       content = (
         <HomeScreen
+          course={course}
           completed={state.completed}
           lastLessonId={state.lastLessonId}
           continueTarget={continueTarget}

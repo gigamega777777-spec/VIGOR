@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { TOTAL_TASKS, totalDoneCount } from '../data/curriculum';
+import {
+  courseDoneCount,
+  courseLessons,
+  courseTotalTasks,
+} from '../data/curriculum';
 import type { ProgressState } from '../hooks/useProgress';
 import type { SettingsApi } from '../hooks/useSettings';
+import type { CoursesApi } from '../hooks/useCourses';
 import {
   exportSave,
   parseSave,
   readFileText,
 } from '../lib/saveFile';
+import { parseCourseJson } from '../lib/courseFile';
 import {
   cancelDailyReminder,
   hasNotificationPermission,
@@ -18,6 +24,7 @@ import { BottomNav } from '../components/BottomNav';
 interface SettingsScreenProps {
   progress: ProgressState;
   settingsApi: SettingsApi;
+  coursesApi: CoursesApi;
   onImport: (incoming: ProgressState) => number;
   onHome: () => void;
   onStats: () => void;
@@ -26,25 +33,31 @@ interface SettingsScreenProps {
 export function SettingsScreen({
   progress,
   settingsApi,
+  coursesApi,
   onImport,
   onHome,
   onStats,
 }: SettingsScreenProps) {
   const { settings, setNotifications, markExported } = settingsApi;
+  const { activeCourse, courses, setActive, importCourse, removeCourse } =
+    coursesApi;
   const completed = progress.completed;
+
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [granted, setGranted] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const courseFileRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<number | null>(null);
 
-  const done = totalDoneCount(completed);
+  const total = courseTotalTasks(activeCourse);
+  const done = courseDoneCount(activeCourse, completed);
   const { enabled, hour, minute } = settings.notifications;
 
   const showToast = (message: string) => {
     setToast(message);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 4000);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4200);
   };
 
   useEffect(() => {
@@ -96,14 +109,19 @@ export function SettingsScreen({
     setNotifications(enabled, h, m);
     if (enabled) {
       scheduleDailyReminder(h, m);
-      showToast(`Время напоминания: ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}.`);
+      showToast(
+        `Время напоминания: ${String(h).padStart(2, '0')}:${String(m).padStart(
+          2,
+          '0',
+        )}.`,
+      );
     }
   };
 
   const handleExport = async () => {
     if (busy) return;
     setBusy(true);
-    const result = await exportSave(progress);
+    const result = await exportSave(progress, activeCourse.id, courses);
     setBusy(false);
     if (result.ok) {
       markExported(Date.now());
@@ -130,15 +148,51 @@ export function SettingsScreen({
     setBusy(true);
     try {
       const text = await readFileText(file);
-      const { progress } = parseSave(text);
-      const added = onImport(progress);
+      const parsed = parseSave(text);
+
+      // restore any courses bundled in the save first
+      for (const course of parsed.courses) {
+        importCourse(course);
+      }
+      if (parsed.courseId) {
+        setActive(parsed.courseId);
+      }
+
+      const added = onImport(parsed.progress);
       showToast(
         added > 0
           ? `Импорт завершён: добавлено ${added} задач.`
           : 'Импорт завершён: новых задач нет, прогресс уже актуален.',
       );
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Не удалось импортировать файл.');
+      showToast(
+        e instanceof Error ? e.message : 'Не удалось импортировать файл.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePickCourse = () => {
+    courseFileRef.current?.click();
+  };
+
+  const handleCourseFile = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const text = await readFileText(file);
+      const course = parseCourseJson(text);
+      importCourse(course);
+      showToast(`Курс «${course.title}» импортирован и выбран.`);
+    } catch (e) {
+      showToast(
+        e instanceof Error ? e.message : 'Не удалось импортировать курс.',
+      );
     } finally {
       setBusy(false);
     }
@@ -149,9 +203,98 @@ export function SettingsScreen({
       <header className="stats-header">
         <div>
           <span className="sub-header__eyebrow">Настройки</span>
-          <h1>Сохранения и напоминания</h1>
+          <h1>Курсы, сохранения, напоминания</h1>
         </div>
       </header>
+
+      <section className="panel">
+        <div className="panel__head">
+          <h3>Курс</h3>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={handlePickCourse}
+            disabled={busy}
+          >
+            ⬆ Импорт курса
+          </button>
+        </div>
+
+        <div className="course-current">
+          <span className="course-current__dot" />
+          <div className="course-current__body">
+            <span className="course-current__title">{activeCourse.title}</span>
+            <span className="course-current__meta">
+              {activeCourse.blocks.length} блоков · {total} задач
+              {activeCourse.author ? ` · ${activeCourse.author}` : ''}
+            </span>
+          </div>
+          {activeCourse.builtIn ? (
+            <span className="course-chip__badge">по умолчанию</span>
+          ) : null}
+        </div>
+
+        {courses.length > 0 ? (
+          <div className="course-list">
+            {courses.map((c) => (
+              <div
+                key={c.id}
+                className={`course-row ${
+                  c.id === activeCourse.id ? 'is-active' : ''
+                }`}
+              >
+                <div className="course-row__body">
+                  <span className="course-row__title">{c.title}</span>
+                  <span className="course-row__meta">
+                    {c.blocks.length} блоков · {courseLessons(c).length} уроков ·{' '}
+                    {courseTotalTasks(c)} задач
+                  </span>
+                </div>
+                <div className="course-row__actions">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => {
+                      setActive(c.id);
+                      showToast(`Выбран курс «${c.title}».`);
+                    }}
+                    disabled={c.id === activeCourse.id}
+                  >
+                    {c.id === activeCourse.id ? 'Активен' : 'Выбрать'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--danger-ghost btn--sm"
+                    onClick={() => {
+                      removeCourse(c.id);
+                      showToast(`Курс «${c.title}» удалён.`);
+                    }}
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="settings-hint">
+            Пока нет импортированных курсов. Скачай JSON курса и нажми «Импорт
+            курса».
+          </p>
+        )}
+
+        <input
+          ref={courseFileRef}
+          type="file"
+          accept="application/json,.json"
+          className="visually-hidden"
+          onChange={handleCourseFile}
+        />
+        <p className="settings-hint">
+          Формат курса описан в файле <code>COURSE_FORMAT.md</code> на GitHub.
+          По умолчанию всегда доступен встроенный курс.
+        </p>
+      </section>
 
       <section className="panel">
         <div className="panel__head">
@@ -198,7 +341,8 @@ export function SettingsScreen({
         </div>
         <p className="settings-hint">
           Файл <code>vigor-save.json</code> сохраняется в папку приложения, а
-          также его можно отправить через меню «Поделиться».
+          также его можно отправить через меню «Поделиться». В файл попадают
+          выбранный курс и импортированные курсы.
         </p>
 
         <div className="settings-actions">
@@ -232,7 +376,7 @@ export function SettingsScreen({
           <div>
             <span className="settings-meta__label">Задач выполнено</span>
             <span className="settings-meta__value">
-              {done} / {TOTAL_TASKS}
+              {done} / {total}
             </span>
           </div>
           <div>
@@ -252,7 +396,13 @@ export function SettingsScreen({
         </div>
         <ul className="settings-list">
           <li>Экспорт создаёт JSON-файл со всеми галочками и датами.</li>
-          <li>Импорт объединяет данные: прогресс не теряется, дубликаты не считаются.</li>
+          <li>
+            Импорт объединяет данные: прогресс не теряется, дубликаты не
+            считаются.
+          </li>
+          <li>
+            Старые сохранения (без курса) импортируются в курс по умолчанию.
+          </li>
           <li>Файл можно перенести на другое устройство и импортировать там.</li>
         </ul>
       </section>

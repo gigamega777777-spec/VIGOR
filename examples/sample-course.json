@@ -1,0 +1,59 @@
+{
+  "kind": "course",
+  "schema": 1,
+  "course": {
+    "id": "html-basics",
+    "title": "Основы HTML",
+    "author": "VIGOR",
+    "description": "Мини-курс для примера: 2 блока, 4 урока, 8 задач",
+    "blocks": [
+      {
+        "id": "b1",
+        "numeral": "I",
+        "title": "Разметка",
+        "lessons": [
+          {
+            "id": "l1",
+            "title": "Теги и атрибуты",
+            "tasks": [
+              "Что такое тег",
+              "Что такое атрибут",
+              "Парные и одиночные теги"
+            ]
+          },
+          {
+            "id": "l2",
+            "title": "Структура страницы",
+            "tasks": [
+              "doctype, html, head, body",
+              "Мета-теги и кодировка"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "numeral": "II",
+        "title": "Семантика",
+        "lessons": [
+          {
+            "id": "l1",
+            "title": "Смысловые блоки",
+            "tasks": [
+              "header, nav, main, footer",
+              "section, article, aside"
+            ]
+          },
+          {
+            "id": "l2",
+            "title": "Доступность",
+            "tasks": [
+              "alt у изображений",
+              "label для полей"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

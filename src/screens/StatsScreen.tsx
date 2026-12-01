@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
-  BLOCKS,
-  TOTAL_TASKS,
   blockDoneCount,
   blockTasks,
-  totalDoneCount,
+  courseDoneCount,
+  courseTotalTasks,
+  type Course,
 } from '../data/curriculum';
 import { activityByDay, bestStreak, computeStreak } from '../utils/date';
 import { ProgressRing } from '../components/ProgressRing';
@@ -13,6 +13,7 @@ import { ActivityChart } from '../components/ActivityChart';
 import { BottomNav } from '../components/BottomNav';
 
 interface StatsScreenProps {
+  course: Course;
   completed: Record<string, number>;
   onHome: () => void;
   onReset: () => void;
@@ -28,6 +29,7 @@ const RANGES: { value: Range; label: string }[] = [
 ];
 
 export function StatsScreen({
+  course,
   completed,
   onHome,
   onReset,
@@ -36,8 +38,12 @@ export function StatsScreen({
   const [range, setRange] = useState<Range>(365);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const done = useMemo(() => totalDoneCount(completed), [completed]);
-  const ratio = TOTAL_TASKS === 0 ? 0 : done / TOTAL_TASKS;
+  const total = useMemo(() => courseTotalTasks(course), [course]);
+  const done = useMemo(
+    () => courseDoneCount(course, completed),
+    [course, completed],
+  );
+  const ratio = total === 0 ? 0 : done / total;
   const counts = useMemo(() => activityByDay(completed), [completed]);
   const streak = useMemo(() => computeStreak(counts), [counts]);
   const best = useMemo(() => bestStreak(counts), [counts]);
@@ -61,7 +67,7 @@ export function StatsScreen({
             {Math.round(ratio * 100)}%
           </span>
           <span className="stats-overview__sub">
-            {done}/{TOTAL_TASKS}
+            {done}/{total}
           </span>
         </ProgressRing>
         <div className="stats-grid">
@@ -117,7 +123,7 @@ export function StatsScreen({
           <h3>По блокам</h3>
         </div>
         <div className="block-stats">
-          {BLOCKS.map((block) => {
+          {course.blocks.map((block) => {
             const total = blockTasks(block).length;
             const bDone = blockDoneCount(block, completed);
             const r = total === 0 ? 0 : bDone / total;

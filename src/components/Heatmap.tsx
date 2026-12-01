@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { dayKey, lastNDays } from '../utils/date';
 
 interface HeatmapProps {
@@ -24,9 +24,11 @@ function levelFor(count: number): number {
 }
 
 export function Heatmap({ days, counts }: HeatmapProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
   const columns = useMemo(() => {
+    // oldest -> newest, so the grid fills left to right over time
     const points = lastNDays(days);
-    // chunk into weeks of 7 (oldest first)
     const cols: typeof points[] = [];
     for (let i = 0; i < points.length; i += 7) {
       cols.push(points.slice(i, i + 7));
@@ -34,11 +36,26 @@ export function Heatmap({ days, counts }: HeatmapProps) {
     return cols;
   }, [days]);
 
+  // always start at the beginning (left edge), never at the end
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = 0;
+  }, [days]);
+
   const today = dayKey(Date.now());
+
+  const scrollToStart = () => {
+    scrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  };
+
+  const scrollToToday = () => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+  };
 
   return (
     <div className="heatmap">
-      <div className="heatmap__scroll">
+      <div className="heatmap__scroll" ref={scrollRef}>
         <div className="heatmap__grid">
           {columns.map((week, wi) => (
             <div className="heatmap__col" key={wi}>
@@ -62,6 +79,7 @@ export function Heatmap({ days, counts }: HeatmapProps) {
           ))}
         </div>
       </div>
+
       <div className="heatmap__legend">
         <span>меньше</span>
         {LEVEL_COLORS.map((c, i) => (
@@ -72,6 +90,15 @@ export function Heatmap({ days, counts }: HeatmapProps) {
           />
         ))}
         <span>больше</span>
+      </div>
+
+      <div className="heatmap__nav">
+        <button type="button" onClick={scrollToStart}>
+          ← К началу
+        </button>
+        <button type="button" onClick={scrollToToday}>
+          Сегодня →
+        </button>
       </div>
     </div>
   );

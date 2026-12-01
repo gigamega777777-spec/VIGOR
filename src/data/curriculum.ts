@@ -432,10 +432,13 @@ export const ALL_TASKS: Task[] = ALL_LESSONS.flatMap((l) => l.tasks);
 
 export const TOTAL_TASKS = ALL_TASKS.length;
 
-const TASK_IDS = new Set(ALL_TASKS.map((t) => t.id));
-
-export function isValidTaskId(id: string): boolean {
-  return TASK_IDS.has(id);
+/**
+ * Loose validation: any non-empty id is accepted. Progress is a flat map of
+ * taskId -> timestamp and may contain ids from imported courses, so we must
+ * never drop unknown ids here (that would break old saves and custom courses).
+ */
+export function isValidTaskId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= 200;
 }
 
 export function findBlock(blockId: string): Block | undefined {
@@ -491,4 +494,76 @@ export function firstIncompleteLesson(
 
 export function blockOfLesson(lessonId: string): Block | undefined {
   return BLOCKS.find((b) => b.lessons.some((l) => l.id === lessonId));
+}
+
+/* ============================================================
+   Courses (built-in default + imported custom courses)
+   ============================================================ */
+
+export interface Course {
+  id: string;
+  title: string;
+  author?: string;
+  description?: string;
+  blocks: Block[];
+  builtIn?: boolean;
+}
+
+export const DEFAULT_COURSE_ID = 'default';
+
+export const DEFAULT_COURSE: Course = {
+  id: DEFAULT_COURSE_ID,
+  title: 'React: полный курс',
+  author: 'VIGOR',
+  description: '6 блоков · 30 уроков · 180+ задач',
+  blocks: BLOCKS,
+  builtIn: true,
+};
+
+export function courseLessons(course: Course): Lesson[] {
+  return course.blocks.flatMap((b) => b.lessons);
+}
+
+export function courseTasks(course: Course): Task[] {
+  return courseLessons(course).flatMap((l) => l.tasks);
+}
+
+export function courseTotalTasks(course: Course): number {
+  return courseTasks(course).length;
+}
+
+export function courseDoneCount(
+  course: Course,
+  completed: Record<string, number>,
+): number {
+  return courseTasks(course).reduce(
+    (acc, t) => acc + (completed[t.id] ? 1 : 0),
+    0,
+  );
+}
+
+export function courseFirstIncomplete(
+  course: Course,
+  completed: Record<string, number>,
+): Lesson | null {
+  for (const lesson of courseLessons(course)) {
+    if (lessonDoneCount(lesson, completed) < lesson.tasks.length) {
+      return lesson;
+    }
+  }
+  return null;
+}
+
+export function courseBlockOfLesson(
+  course: Course,
+  lessonId: string,
+): Block | undefined {
+  return course.blocks.find((b) => b.lessons.some((l) => l.id === lessonId));
+}
+
+export function courseFindBlock(
+  course: Course,
+  blockId: string,
+): Block | undefined {
+  return course.blocks.find((b) => b.id === blockId);
 }

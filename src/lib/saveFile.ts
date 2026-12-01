@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { isValidTaskId } from '../data/curriculum';
+import { isValidTaskId, type Course } from '../data/curriculum';
 import type { ProgressState } from '../hooks/useProgress';
 
 const APP_TAG = 'VIGOR';
@@ -12,26 +12,42 @@ export interface SaveFile {
   app: typeof APP_TAG;
   schema: number;
   exportedAt: number;
+  /** active course id; absent in old saves -> default course */
+  courseId?: string;
+  /** imported course definitions, so a backup is portable */
+  courses?: Course[];
   progress: ProgressState;
 }
 
-export function buildSaveFile(progress: ProgressState): SaveFile {
+export function buildSaveFile(
+  progress: ProgressState,
+  courseId?: string,
+  courses?: Course[],
+): SaveFile {
   return {
     app: APP_TAG,
     schema: SCHEMA,
     exportedAt: Date.now(),
+    courseId,
+    courses: courses && courses.length > 0 ? courses : undefined,
     progress,
   };
 }
 
-export function serializeSave(progress: ProgressState): string {
-  return JSON.stringify(buildSaveFile(progress), null, 2);
+export function serializeSave(
+  progress: ProgressState,
+  courseId?: string,
+  courses?: Course[],
+): string {
+  return JSON.stringify(buildSaveFile(progress, courseId, courses), null, 2);
 }
 
 /** Parse + validate an imported file. Throws with a Russian message on error. */
 export function parseSave(text: string): {
   progress: ProgressState;
   exportedAt: number | null;
+  courseId: string | null;
+  courses: Course[];
 } {
   let raw: unknown;
   try {
@@ -56,6 +72,7 @@ export function parseSave(text: string): {
     for (const [id, ts] of Object.entries(
       rawCompleted as Record<string, unknown>,
     )) {
+      // loose validation: keep ids from custom courses and old saves
       if (isValidTaskId(id) && typeof ts === 'number' && isFinite(ts)) {
         completed[id] = ts;
       }
@@ -65,6 +82,17 @@ export function parseSave(text: string): {
   if (Object.keys(completed).length === 0) {
     throw new Error('В файле нет ни одной задачи VIGOR.');
   }
+
+  const courses = Array.isArray(obj.courses)
+    ? obj.courses.filter(
+        (c): c is Course =>
+          Boolean(c) &&
+          typeof c === 'object' &&
+          typeof (c as Course).id === 'string' &&
+          typeof (c as Course).title === 'string' &&
+          Array.isArray((c as Course).blocks),
+      )
+    : [];
 
   return {
     progress: {
@@ -81,6 +109,8 @@ export function parseSave(text: string): {
       typeof obj.exportedAt === 'number' && isFinite(obj.exportedAt)
         ? obj.exportedAt
         : null,
+    courseId: typeof obj.courseId === 'string' ? obj.courseId : null,
+    courses,
   };
 }
 
@@ -134,8 +164,12 @@ export interface ExportResult {
  * Export progress to a JSON file in the app folder and open the share sheet.
  * On the web it falls back to a browser download.
  */
-export async function exportSave(progress: ProgressState): Promise<ExportResult> {
-  const json = serializeSave(progress);
+export async function exportSave(
+  progress: ProgressState,
+  courseId?: string,
+  courses?: Course[],
+): Promise<ExportResult> {
+  const json = serializeSave(progress, courseId, courses);
   const stamp = new Date().toISOString().slice(0, 10);
   const fileName = `vigor-save-${stamp}.json`;
 

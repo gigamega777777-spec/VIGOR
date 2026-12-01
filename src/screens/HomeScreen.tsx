@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { BLOCKS, TOTAL_TASKS, totalDoneCount } from '../data/curriculum';
+import {
+  courseDoneCount,
+  courseTotalTasks,
+  type Course,
+} from '../data/curriculum';
 import { randomMotto, randomQuote } from '../data/quotes';
 import { computeStreak, activityByDay } from '../utils/date';
 import { BlockCard } from '../components/BlockCard';
@@ -8,6 +12,7 @@ import { ProgressRing } from '../components/ProgressRing';
 import { BottomNav } from '../components/BottomNav';
 
 interface HomeScreenProps {
+  course: Course;
   completed: Record<string, number>;
   lastLessonId: string | null;
   continueTarget: { blockId: string; lessonId: string } | null;
@@ -18,6 +23,7 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({
+  course,
   completed,
   lastLessonId,
   continueTarget,
@@ -29,8 +35,12 @@ export function HomeScreen({
   const [quoteState, setQuoteState] = useState(() => randomQuote());
   const [motto, setMotto] = useState(() => randomMotto());
 
-  const done = useMemo(() => totalDoneCount(completed), [completed]);
-  const ratio = TOTAL_TASKS === 0 ? 0 : done / TOTAL_TASKS;
+  const total = useMemo(() => courseTotalTasks(course), [course]);
+  const done = useMemo(
+    () => courseDoneCount(course, completed),
+    [course, completed],
+  );
+  const ratio = total === 0 ? 0 : done / total;
   const streak = useMemo(
     () => computeStreak(activityByDay(completed)),
     [completed],
@@ -43,12 +53,12 @@ export function HomeScreen({
 
   const lastLessonTitle = useMemo(() => {
     if (!lastLessonId) return null;
-    for (const b of BLOCKS) {
+    for (const b of course.blocks) {
       const l = b.lessons.find((x) => x.id === lastLessonId);
       if (l) return l.title;
     }
     return null;
-  }, [lastLessonId]);
+  }, [lastLessonId, course]);
 
   return (
     <div className="screen">
@@ -65,6 +75,15 @@ export function HomeScreen({
         </div>
       </header>
 
+      <div className="course-chip">
+        <span className="course-chip__dot" />
+        <span className="course-chip__title">{course.title}</span>
+        {course.author ? (
+          <span className="course-chip__author">· {course.author}</span>
+        ) : null}
+        {course.builtIn ? <span className="course-chip__badge">по умолчанию</span> : null}
+      </div>
+
       <QuoteCard
         quote={quoteState.quote}
         motto={motto}
@@ -78,10 +97,10 @@ export function HomeScreen({
         </ProgressRing>
         <div className="hero-card__info">
           <h2 className="hero-card__title">
-            {done === TOTAL_TASKS ? 'Ты прошёл всё.' : 'Держи темп.'}
+            {total > 0 && done === total ? 'Ты прошёл всё.' : 'Держи темп.'}
           </h2>
           <p className="hero-card__text">
-            {done} из {TOTAL_TASKS} задач выполнено
+            {done} из {total} задач выполнено
             {lastLessonTitle ? ` · последний урок: ${lastLessonTitle}` : ''}
           </p>
           <button
@@ -91,7 +110,7 @@ export function HomeScreen({
           >
             {continueTarget
               ? 'Продолжить обучение'
-              : done === TOTAL_TASKS
+              : done === total
                 ? 'Посмотреть прогресс'
                 : 'Начать обучение'}
             <span className="btn__arrow">→</span>
@@ -101,11 +120,11 @@ export function HomeScreen({
 
       <div className="section-head">
         <h3>Блоки</h3>
-        <span className="section-head__count">{BLOCKS.length}</span>
+        <span className="section-head__count">{course.blocks.length}</span>
       </div>
 
       <div className="block-list">
-        {BLOCKS.map((block) => (
+        {course.blocks.map((block) => (
           <BlockCard
             key={block.id}
             block={block}
