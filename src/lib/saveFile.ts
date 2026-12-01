@@ -168,6 +168,7 @@ export async function exportSave(
   progress: ProgressState,
   courseId?: string,
   courses?: Course[],
+  share = false,
 ): Promise<ExportResult> {
   const json = serializeSave(progress, courseId, courses);
   const stamp = new Date().toISOString().slice(0, 10);
@@ -218,16 +219,18 @@ export async function exportSave(
     }
 
     let shared = false;
-    try {
-      await Share.share({
-        title: 'VIGOR — сохранение',
-        text: 'Файл прогресса VIGOR',
-        url: written.uri,
-        dialogTitle: 'Сохранить файл прогресса',
-      });
-      shared = true;
-    } catch {
-      /* user dismissed the share sheet */
+    if (share) {
+      try {
+        await Share.share({
+          title: 'VIGOR — сохранение',
+          text: 'Файл прогресса VIGOR',
+          url: written.uri,
+          dialogTitle: 'Сохранить файл прогресса',
+        });
+        shared = true;
+      } catch {
+        /* user dismissed the share sheet */
+      }
     }
 
     return { ok: true, shared, fileName, uri: written.uri };

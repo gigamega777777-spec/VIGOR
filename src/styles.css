@@ -1744,3 +1744,7 @@ p {
   color: var(--red-3);
   border-color: rgba(255, 46, 67, 0.35);
 }
+
+.settings-share {
+  grid-column: 1 / -1;
+}

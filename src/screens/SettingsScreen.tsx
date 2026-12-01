@@ -121,17 +121,28 @@ export function SettingsScreen({
   const handleExport = async () => {
     if (busy) return;
     setBusy(true);
-    const result = await exportSave(progress, activeCourse.id, courses);
+    const result = await exportSave(progress, activeCourse.id, courses, false);
     setBusy(false);
     if (result.ok) {
       markExported(Date.now());
-      showToast(
-        result.shared
-          ? 'Файл сохранён. Выбери, куда его отправить.'
-          : `Файл сохранён: ${result.fileName}`,
-      );
+      showToast(`Файл сохранён в папку приложения: ${result.fileName}`);
     } else {
       showToast(`Ошибка экспорта: ${result.error ?? 'неизвестно'}`);
+    }
+  };
+
+  const handleShare = async () => {
+    if (busy) return;
+    setBusy(true);
+    const result = await exportSave(progress, activeCourse.id, courses, true);
+    setBusy(false);
+    if (result.ok) {
+      markExported(Date.now());
+      if (!result.shared) {
+        showToast(`Файл сохранён: ${result.fileName}`);
+      }
+    } else {
+      showToast(`Ошибка: ${result.error ?? 'неизвестно'}`);
     }
   };
 
@@ -340,9 +351,9 @@ export function SettingsScreen({
           <h3>Сохранение прогресса</h3>
         </div>
         <p className="settings-hint">
-          Файл <code>vigor-save.json</code> сохраняется в папку приложения, а
-          также его можно отправить через меню «Поделиться». В файл попадают
-          выбранный курс и импортированные курсы.
+          «Экспорт» молча сохраняет <code>vigor-save.json</code> в папку
+          приложения. «Поделиться файлом» открывает меню отправки. В файл
+          попадают выбранный курс и импортированные курсы.
         </p>
 
         <div className="settings-actions">
@@ -361,6 +372,14 @@ export function SettingsScreen({
             disabled={busy}
           >
             <span aria-hidden="true">⬆</span> Импорт
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost settings-share"
+            onClick={handleShare}
+            disabled={busy}
+          >
+            <span aria-hidden="true">↗</span> Поделиться файлом
           </button>
         </div>
 
